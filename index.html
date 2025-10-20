@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ultimate Football Predictor 🌍</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        .fade-in { animation: fadeIn 0.5s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 2s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <!-- Header -->
+    <div class="bg-gradient-to-r from-blue-600 to-purple-600 p-6 shadow-lg">
+        <div class="container mx-auto">
+            <h1 class="text-4xl font-bold text-center mb-2">
+                <i class="fas fa-globe-americas mr-3"></i>
+                Ultimate Football Predictor
+            </h1>
+            <p class="text-center text-blue-100 text-lg">
+                🌍 Prédictions mondiales en temps réel • +2.0 buts & Victoires probables
+            </p>
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="container mx-auto p-6">
+        <div class="bg-gray-800 rounded-lg p-6 mb-6 shadow-lg">
+            <div class="flex flex-col md:flex-row justify-between items-center space-y-4 md:space-y-0">
+                <button id="refreshBtn" 
+                        class="bg-green-500 hover:bg-green-600 px-6 py-3 rounded-lg font-semibold transition duration-300 flex items-center">
+                    <i class="fas fa-sync-alt mr-2"></i>
+                    Actualiser les Prédictions
+                </button>
+                
+                <div class="flex items-center space-x-4">
+                    <div id="lastUpdate" class="text-gray-300 text-sm">
+                        Dernière mise à jour: --
+                    </div>
+                    <div id="loading" class="hidden items-center space-x-2 text-yellow-400">
+                        <div class="loader"></div>
+                        <span>Analyse en cours...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Statistics -->
+        <div id="stats" class="hidden grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <!-- Stats will be injected here -->
+        </div>
+
+        <!-- Tabs -->
+        <div class="flex space-x-2 mb-6 overflow-x-auto">
+            <button id="goalsTab" class="tab-btn active bg-blue-600 px-6 py-3 rounded-t-lg font-semibold whitespace-nowrap">
+                <i class="fas fa-futbol mr-2"></i>+2.0 Buts (100 matchs)
+            </button>
+            <button id="winsTab" class="tab-btn bg-purple-600 px-6 py-3 rounded-t-lg font-semibold whitespace-nowrap">
+                <i class="fas fa-trophy mr-2"></i>Victoires Probables
+            </button>
+        </div>
+
+        <!-- Content -->
+        <div class="bg-gray-800 rounded-lg shadow-lg min-h-[500px]">
+            <!-- Goals Predictions -->
+            <div id="goalsContent" class="tab-content p-6">
+                <div id="goalsList" class="space-y-4">
+                    <div class="text-center text-gray-400 py-8">
+                        <i class="fas fa-futbol text-4xl mb-4"></i>
+                        <p>Cliquez sur "Actualiser" pour charger les prédictions</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Wins Predictions -->
+            <div id="winsContent" class="tab-content hidden p-6">
+                <div id="winsList" class="space-y-4">
+                    <div class="text-center text-gray-400 py-8">
+                        <i class="fas fa-trophy text-4xl mb-4"></i>
+                        <p>Cliquez sur "Actualiser" pour charger les victoires probables</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="bg-gray-800 p-4 mt-8 text-center text-gray-400">
+        <p>© 2024 Ultimate Football Predictor • Déployé sur Render.com</p>
+    </div>
+
+    <script>
+        // Variables globales
+        let currentData = null;
+
+        // Éléments DOM
+        const refreshBtn = document.getElementById('refreshBtn');
+        const loadingEl = document.getElementById('loading');
+        const lastUpdateEl = document.getElementById('lastUpdate');
+        const statsEl = document.getElementById('stats');
+        const goalsList = document.getElementById('goalsList');
+        const winsList = document.getElementById('winsList');
+
+        // Gestion des onglets
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                // Désactiver tous les onglets
+                document.querySelectorAll('.tab-btn').forEach(b => {
+                    b.classList.remove('active');
+                    b.classList.remove('bg-blue-700');
+                    b.classList.remove('bg-purple-700');
+                });
+                
+                // Activer l'onglet cliqué
+                e.target.classList.add('active');
+                if (e.target.id === 'goalsTab') {
+                    e.target.classList.add('bg-blue-700');
+                    document.getElementById('goalsContent').classList.remove('hidden');
+                    document.getElementById('winsContent').classList.add('hidden');
+                } else {
+                    e.target.classList.add('bg-purple-700');
+                    document.getElementById('goalsContent').classList.add('hidden');
+                    document.getElementById('winsContent').classList.remove('hidden');
+                }
+            });
+        });
+
+        // Charger les données
+        async function loadPredictions() {
+            try {
+                loadingEl.classList.remove('hidden');
+                refreshBtn.disabled = true;
+                
+                const response = await fetch('/api/predictions');
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentData = data;
+                    updateUI(data);
+                } else {
+                    showError('Erreur: ' + data.error);
+                }
+            } catch (error) {
+                showError('Erreur de connexion: ' + error.message);
+            } finally {
+                loadingEl.classList.add('hidden');
+                refreshBtn.disabled = false;
+            }
+        }
+
+        // Mettre à jour l'interface
+        function updateUI(data) {
+            // Mise à jour des statistiques
+            updateStats(data.stats);
+            
+            // Mise à jour de l'heure
+            lastUpdateEl.textContent = `Dernière mise à jour: ${data.last_update}`;
+            
+            // Afficher les prédictions
+            displayGoalsPredictions(data.goals_predictions);
+            displayWinPredictions(data.win_predictions);
+            
+            // Afficher les statistiques
+            statsEl.classList.remove('hidden');
+        }
+
+        function updateStats(stats) {
+            statsEl.innerHTML = `
+                <div class="bg-blue-600 p-4 rounded-lg text-center fade-in">
+                    <div class="text-2xl font-bold">${stats.total_matches}</div>
+                    <div class="text-blue-100">Matchs analysés</div>
+                </div>
+                <div class="bg-green-600 p-4 rounded-lg text-center fade-in">
+                    <div class="text-2xl font-bold">${stats.goals_matches}</div>
+                    <div class="text-green-100">+2.0 buts</div>
+                </div>
+                <div class="bg-purple-600 p-4 rounded-lg text-center fade-in">
+                    <div class="text-2xl font-bold">${stats.win_matches}</div>
+                    <div class="text-purple-100">Victoires probables</div>
+                </div>
+                <div class="bg-yellow-600 p-4 rounded-lg text-center fade-in">
+                    <div class="text-2xl font-bold">${stats.avg_goals || '0'}</div>
+                    <div class="text-yellow-100">Moyenne buts</div>
+                </div>
+            `;
+        }
+
+        function displayGoalsPredictions(matches) {
+            if (matches.length === 0) {
+                goalsList.innerHTML = '<div class="text-center text-gray-400 p-8">Aucune prédiction disponible</div>';
+                return;
+            }
+
+            goalsList.innerHTML = matches.map((match, index) => {
+                const pred = match.predictions;
+                const stars = '★'.repeat(Math.round(pred.confidence * 5));
+                
+                return `
+                    <div class="bg-gray-700 rounded-lg p-4 fade-in hover:bg-gray-600 transition duration-300">
+                        <div class="flex justify-between items-start mb-2">
+                            <div class="flex-1">
+                                <div class="font-bold text-lg text-white">
+                                    ${index + 1}. ${match.home_team} vs ${match.away_team}
+                                </div>
+                                <div class="text-gray-300 text-sm">
+                                    <i class="fas fa-trophy mr-1"></i>${match.league} • 
+                                    <i class="fas fa-clock mr-1"></i>${match.formatted_date}
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <span class="bg-green-500 text-white px-3 py-1 rounded-lg text-sm font-bold">
+                                    ${pred.goals} buts
+                                </span>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-3">
+                            <div class="text-center">
+                                <div class="text-gray-300 text-sm">Score Prédit</div>
+                                <div class="text-xl font-bold text-white">${pred.final_score}</div>
+                            </div>
+                            <div class="text-center">
+                                <div class="text-gray-300 text-sm">Confiance</div>
+                                <div class="text-yellow-400 text-lg">${stars}</div>
+                            </div>
+                            <div class="text-center">
+                                <div class="text-gray-300 text-sm">Source</div>
+                                <div class="text-blue-300 text-sm font-semibold">${match.source}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function displayWinPredictions(matches) {
+            if (matches.length === 0) {
+                winsList.innerHTML = '<div class="text-center text-gray-400 p-8">Aucune victoire probable disponible</div>';
+                return;
+            }
+
+            winsList.innerHTML = matches.map((match, index) => {
+                const pred = match.predictions;
+                let resultColor, resultIcon, resultText;
+                
+                if (pred.win.result === '1') {
+                    resultColor = 'bg-green-500';
+                    resultIcon = '🏠';
+                    resultText = 'Domicile';
+                } else if (pred.win.result === '2') {
+                    resultColor = 'bg-blue-500';
+                    resultIcon = '✈️';
+                    resultText = 'Extérieur';
+                } else {
+                    resultColor = 'bg-yellow-500';
+                    resultIcon = '⚖️';
+                    resultText = 'Nul';
+                }
+                
+                return `
+                    <div class="bg-gray-700 rounded-lg p-4 fade-in hover:bg-gray-600 transition duration-300">
+                        <div class="flex justify-between items-start mb-2">
+                            <div class="flex-1">
+                                <div class="font-bold text-lg text-white">
+                                    ${index + 1}. ${match.home_team} vs ${match.away_team}
+                                </div>
+                                <div class="text-gray-300 text-sm">
+                                    <i class="fas fa-trophy mr-1"></i>${match.league} • 
+                                    <i class="fas fa-clock mr-1"></i>${match.formatted_date}
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <span class="${resultColor} text-white px-3 py-2 rounded-lg font-bold text-sm">
+                                    ${resultIcon} ${pred.win.result} (${pred.win.probability}%)
+                                </span>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mt-3 text-center">
+                            <div>
+                                <div class="text-gray-300 text-sm">Domicile</div>
+                                <div class="text-green-400 font-bold">${pred.win.home_win}%</div>
+                            </div>
+                            <div>
+                                <div class="text-gray-300 text-sm">Nul</div>
+                                <div class="text-yellow-400 font-bold">${pred.win.draw}%</div>
+                            </div>
+                            <div>
+                                <div class="text-gray-300 text-sm">Extérieur</div>
+                                <div class="text-blue-400 font-bold">${pred.win.away_win}%</div>
+                            </div>
+                            <div>
+                                <div class="text-gray-300 text-sm">Buts</div>
+                                <div class="text-white font-bold">${pred.goals}</div>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-3 text-center text-sm text-gray-400">
+                            Score prédit: <span class="text-white font-semibold">${pred.final_score}</span> • 
+                            Source: <span class="text-blue-300">${match.source}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function showError(message) {
+            goalsList.innerHTML = winsList.innerHTML = `
+                <div class="bg-red-600 text-white p-4 rounded-lg text-center fade-in">
+                    <i class="fas fa-exclamation-triangle mr-2"></i>${message}
+                </div>
+            `;
+        }
+
+        // Événements
+        refreshBtn.addEventListener('click', loadPredictions);
+
+        // Chargement initial
+        document.addEventListener('DOMContentLoaded', loadPredictions);
+
+        // Actualisation automatique toutes les 10 minutes
+        setInterval(loadPredictions, 10 * 60 * 1000);
+    </script>
+</body>
+</html>
